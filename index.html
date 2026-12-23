@@ -3,33 +3,34 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Pa600 SET → WAV</title>
+  <title>Pa600 PCM → WAV Slicer</title>
   <style>
     body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 16px; }
-    .box { max-width: 680px; margin: auto; background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 16px; }
+    .box { max-width: 720px; margin: auto; background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 16px; }
     h1 { font-size: 1.15rem; margin: 0 0 8px; }
-    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
+    .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 12px 0; }
     label { font-size: 0.75rem; color: #94a3b8; display: block; margin-bottom: 4px; }
     select, input, button { width: 100%; padding: 9px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: #fff; box-sizing: border-box; }
     button.go { background: #38bdf8; color: #082f49; font-weight: 700; border: none; margin-top: 4px; }
-    .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid #334155; flex-wrap: wrap; }
+    .group { border-top: 1px solid #334155; padding: 10px 0; margin-top: 8px; }
+    .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; flex-wrap: wrap; }
     .acts { display: flex; gap: 6px; }
-    .acts button { width: auto; padding: 7px 11px; }
+    .acts button { width: auto; padding: 6px 10px; }
     small { color: #94a3b8; }
   </style>
 </head>
 <body>
   <div class="box">
-    <h1>Pa600 SET Sample → WAV</h1>
-    <small>Pilih file sample dari folder .SET (lokal di HP, tanpa upload ke server).</small>
+    <h1>Pa600 PCM → WAV Slicer</h1>
+    <small>Ekstrak file .PCM lalu pecah otomatis menjadi banyak .WAV per durasi detik.</small>
     <div style="margin-top:10px;"><input id="files" type="file" multiple /></div>
 
     <div class="grid">
       <div>
         <label>Rate</label>
         <select id="rate">
-          <option value="44100" selected>44100</option>
-          <option value="48000">48000</option>
+          <option value="48000" selected>48000</option>
+          <option value="44100">44100</option>
           <option value="32000">32000</option>
           <option value="22050">22050</option>
         </select>
@@ -45,28 +46,57 @@
         <label>Skip (byte)</label>
         <input id="skip" type="number" value="0" min="0" step="2" />
       </div>
+      <div>
+        <label>Mode PCM</label>
+        <select id="mode">
+          <option value="16le" selected>16-bit Little Endian</option>
+          <option value="16be">16-bit Big Endian (Swap)</option>
+          <option value="8u">8-bit Unsigned</option>
+        </select>
+      </div>
+      <div>
+        <label>Slice per detik (0 = jangan dipecah)</label>
+        <input id="sliceSec" type="number" value="3" min="0" step="0.5" />
+      </div>
+      <div>
+        <label>Batas slice per file (aman HP)</label>
+        <input id="maxSlices" type="number" value="40" min="1" max="500" />
+      </div>
     </div>
 
-    <button id="run" class="go" type="button">Proses ke WAV</button>
+    <button id="run" class="go" type="button">Proses & Pecah WAV</button>
     <div id="status" style="margin-top:10px;"><small>Siap.</small></div>
     <div id="out"></div>
   </div>
 
   <script>
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    let activeSrc = null, activeBtn = null;
+    let activeSrc = null;
 
-    function toWav(pcm, rate, ch) {
+    function preparePcm(pcm, mode) {
+      if (mode === "8u") return { data: pcm, bps: 1 };
       const len = pcm.length - (pcm.length % 2);
+      const data = new Uint8Array(len);
+      data.set(pcm.subarray(0, len));
+      if (mode === "16be") {
+        for (let i = 0; i < len; i += 2) {
+          const t = data[i]; data[i] = data[i + 1]; data[i + 1] = t;
+        }
+      }
+      return { data, bps: 2 };
+    }
+
+    function toWavChunk(chunk, rate, ch, bps) {
+      const len = chunk.length;
       const buf = new ArrayBuffer(44 + len);
       const v = new DataView(buf);
       const w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
       w(0, "RIFF"); v.setUint32(4, 36 + len, true); w(8, "WAVE");
       w(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true);
       v.setUint16(22, ch, true); v.setUint32(24, rate, true);
-      v.setUint32(28, rate * ch * 2, true); v.setUint16(32, ch * 2, true);
-      v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, len, true);
-      new Uint8Array(buf, 44).set(pcm.subarray(0, len));
+      v.setUint32(28, rate * ch * bps, true); v.setUint16(32, ch * bps, true);
+      v.setUint16(34, bps * 8, true); w(36, "data"); v.setUint32(40, len, true);
+      new Uint8Array(buf, 44).set(chunk);
       return new Blob([buf], { type: "audio/wav" });
     }
 
@@ -76,6 +106,10 @@
       const rate = +document.getElementById("rate").value;
       const ch = +document.getElementById("ch").value;
       const skip = +document.getElementById("skip").value || 0;
+      const mode = document.getElementById("mode").value;
+      const sliceSec = +document.getElementById("sliceSec").value || 0;
+      const maxSlices = Math.max(1, +document.getElementById("maxSlices").value || 40);
+
       const out = document.getElementById("out");
       out.innerHTML = "";
       document.getElementById("status").innerHTML = `<small>Memproses ${list.length} file...</small>`;
@@ -83,42 +117,62 @@
       for (const f of list) {
         const bytes = new Uint8Array(await f.arrayBuffer());
         const offset = Math.min(skip, bytes.length);
-        const blob = toWav(bytes.subarray(offset), rate, ch);
-        const url = URL.createObjectURL(blob);
-        const name = f.name.replace(/\.[^/.]+$/, "") + ".wav";
+        const { data, bps } = preparePcm(bytes.subarray(offset), mode);
 
-        const row = document.createElement("div");
-        row.className = "row";
-        row.innerHTML = `<div><div>${name}</div><small>${(blob.size/1024).toFixed(1)} KB</small></div>`;
+        const bytesPerSec = rate * ch * bps;
+        const step = sliceSec > 0 ? Math.max(bps * ch, Math.floor(sliceSec * bytesPerSec / (bps * ch)) * (bps * ch)) : data.length;
 
-        const acts = document.createElement("div");
-        acts.className = "acts";
+        const chunks = [];
+        for (let pos = 0; pos < data.length && chunks.length < maxSlices; pos += step) {
+          chunks.push(data.subarray(pos, Math.min(pos + step, data.length)));
+        }
 
-        const play = document.createElement("button");
-        play.textContent = "Play";
-        play.onclick = async () => {
-          if (ctx.state === "suspended") await ctx.resume();
-          if (activeSrc) { activeSrc.stop(); activeSrc = null; if (activeBtn) activeBtn.textContent = "Play"; }
-          const audioBuf = await ctx.decodeAudioData(await blob.arrayBuffer());
-          const src = ctx.createBufferSource();
-          src.buffer = audioBuf;
-          src.connect(ctx.destination);
-          src.onended = () => { play.textContent = "Play"; activeSrc = null; };
-          src.start();
-          activeSrc = src; activeBtn = play; play.textContent = "Stop";
-        };
+        const baseName = f.name.replace(/\.[^/.]+$/, "");
+        const group = document.createElement("div");
+        group.className = "group";
+        group.innerHTML = `<strong>${baseName}</strong> <small>(${chunks.length} potongan WAV)</small>`;
 
-        const a = document.createElement("a");
-        a.href = url; a.download = name;
-        const dl = document.createElement("button");
-        dl.textContent = "WAV";
-        a.appendChild(dl);
+        chunks.forEach((chunk, idx) => {
+          const blob = toWavChunk(chunk, rate, ch, bps);
+          const url = URL.createObjectURL(blob);
+          const partName = chunks.length === 1 ? `${baseName}.wav` : `${baseName}_part${String(idx + 1).padStart(3, "0")}.wav`;
 
-        acts.append(play, a);
-        row.appendChild(acts);
-        out.appendChild(row);
+          const row = document.createElement("div");
+          row.className = "row";
+          row.innerHTML = `<div><div>${partName}</div><small>${(blob.size / 1024).toFixed(1)} KB</small></div>`;
+
+          const acts = document.createElement("div");
+          acts.className = "acts";
+
+          const play = document.createElement("button");
+          play.textContent = "Play";
+          play.onclick = async () => {
+            if (ctx.state === "suspended") await ctx.resume();
+            if (activeSrc) { activeSrc.stop(); activeSrc = null; }
+            const audioBuf = await ctx.decodeAudioData(await blob.arrayBuffer());
+            const src = ctx.createBufferSource();
+            src.buffer = audioBuf;
+            src.connect(ctx.destination);
+            src.onended = () => { play.textContent = "Play"; activeSrc = null; };
+            src.start();
+            activeSrc = src; play.textContent = "Stop";
+          };
+
+          const a = document.createElement("a");
+          a.href = url; a.download = partName;
+          const dl = document.createElement("button");
+          dl.textContent = "WAV";
+          a.appendChild(dl);
+
+          acts.append(play, a);
+          row.appendChild(acts);
+          group.appendChild(row);
+        });
+
+        out.appendChild(group);
       }
-      document.getElementById("status").innerHTML = `<small>Selesai: ${list.length} file.</small>`;
+
+      document.getElementById("status").innerHTML = `<small>Selesai memproses ${list.length} file.</small>`;
     };
   </script>
 </body>
