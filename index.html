@@ -3,36 +3,46 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Pa600 PCM → WAV Slicer</title>
+  <title>Pa600 PCM → WAV Slicer v2</title>
   <style>
-    body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 16px; }
-    .box { max-width: 720px; margin: auto; background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 16px; }
-    h1 { font-size: 1.15rem; margin: 0 0 8px; }
+    :root { --bg:#0f172a; --card:#1e293b; --line:#334155; --txt:#f8fafc; --mut:#94a3b8; --acc:#38bdf8; }
+    body { font-family: system-ui, sans-serif; background: var(--bg); color: var(--txt); margin: 0; padding: 14px; }
+    .box { max-width: 760px; margin: auto; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+    h1 { font-size: 1.15rem; margin: 0 0 4px; }
+    small, .mut { color: var(--mut); }
     .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 12px 0; }
-    label { font-size: 0.75rem; color: #94a3b8; display: block; margin-bottom: 4px; }
-    select, input, button { width: 100%; padding: 9px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: #fff; box-sizing: border-box; }
-    button.go { background: #38bdf8; color: #082f49; font-weight: 700; border: none; margin-top: 4px; }
-    .group { border-top: 1px solid #334155; padding: 10px 0; margin-top: 8px; }
+    label { font-size: 0.75rem; color: var(--mut); display: block; margin-bottom: 4px; }
+    select, input, button { width: 100%; padding: 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--txt); box-sizing: border-box; }
+    button.go { background: var(--acc); color: #082f49; font-weight: 700; border: none; cursor: pointer; }
+    .group { border-top: 1px solid var(--line); padding: 10px 0; margin-top: 10px; }
     .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; flex-wrap: wrap; }
     .acts { display: flex; gap: 6px; }
-    .acts button { width: auto; padding: 6px 10px; }
-    small { color: #94a3b8; }
+    .acts button { width: auto; padding: 6px 10px; cursor: pointer; }
+    .bar { height: 6px; background: var(--bg); border-radius: 999px; overflow: hidden; margin-top: 8px; }
+    .bar > div { height: 100%; width: 0%; background: var(--acc); transition: width .15s; }
+    @media (max-width: 560px) { .grid { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
   <div class="box">
-    <h1>Pa600 PCM → WAV Slicer</h1>
-    <small>Ekstrak file .PCM lalu pecah otomatis menjadi banyak .WAV per durasi detik.</small>
-    <div style="margin-top:10px;"><input id="files" type="file" multiple /></div>
+    <h1>Pa600 PCM → WAV Slicer <small>v2</small></h1>
+    <div class="mut">Proses lokal di HP (tanpa upload). Default diset ke 16000 Hz &amp; 16-bit Big Endian Mono.</div>
+
+    <div style="margin-top:10px;">
+      <input id="files" type="file" multiple />
+    </div>
 
     <div class="grid">
       <div>
-        <label>Rate</label>
+        <label>Rate (Hz)</label>
         <select id="rate">
-          <option value="48000" selected>48000</option>
+          <option value="48000">48000</option>
           <option value="44100">44100</option>
           <option value="32000">32000</option>
           <option value="22050">22050</option>
+          <option value="16000" selected>16000</option>
+          <option value="11025">11025</option>
+          <option value="8000">8000</option>
         </select>
       </div>
       <div>
@@ -43,29 +53,42 @@
         </select>
       </div>
       <div>
-        <label>Skip (byte)</label>
-        <input id="skip" type="number" value="0" min="0" step="2" />
-      </div>
-      <div>
         <label>Mode PCM</label>
         <select id="mode">
-          <option value="16le" selected>16-bit Little Endian</option>
-          <option value="16be">16-bit Big Endian (Swap)</option>
+          <option value="16be" selected>16-bit Big Endian (Swap)</option>
+          <option value="16le">16-bit Little Endian</option>
           <option value="8u">8-bit Unsigned</option>
         </select>
       </div>
       <div>
-        <label>Slice per detik (0 = jangan dipecah)</label>
-        <input id="sliceSec" type="number" value="3" min="0" step="0.5" />
+        <label>Skip (byte, kelipatan genap)</label>
+        <input id="skip" type="number" value="0" min="0" step="2" />
+      </div>
+      <div>
+        <label>Mode Slice</label>
+        <select id="sliceMode">
+          <option value="none">Tanpa slice (1 file utuh)</option>
+          <option value="sec" selected>Per detik tetap</option>
+          <option value="silence">Auto-slice jeda / hit (drum &amp; frase)</option>
+        </select>
+      </div>
+      <div>
+        <label>Durasi slice (detik, jika Per detik)</label>
+        <input id="sliceSec" type="number" value="3" min="0.2" step="0.5" />
+      </div>
+      <div>
+        <label>Min panjang auto-slice (detik)</label>
+        <input id="minDur" type="number" value="0.25" min="0.05" step="0.05" />
       </div>
       <div>
         <label>Batas slice per file (aman HP)</label>
-        <input id="maxSlices" type="number" value="40" min="1" max="500" />
+        <input id="maxSlices" type="number" value="60" min="1" max="500" />
       </div>
     </div>
 
-    <button id="run" class="go" type="button">Proses & Pecah WAV</button>
-    <div id="status" style="margin-top:10px;"><small>Siap.</small></div>
+    <button id="run" class="go" type="button">Proses &amp; Pecah WAV</button>
+    <div class="bar"><div id="prog"></div></div>
+    <div id="status" style="margin-top:8px;"><small>Siap. Build: v2-16000-be</small></div>
     <div id="out"></div>
   </div>
 
@@ -100,37 +123,97 @@
       return new Blob([buf], { type: "audio/wav" });
     }
 
+    function sliceBySilence(data, rate, ch, bps, minDur, maxSlices) {
+      const frameBytes = ch * bps;
+      const totalFrames = Math.floor(data.length / frameBytes);
+      const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+      const win = Math.max(1, Math.floor(rate * 0.02));
+      const silFrames = Math.max(1, Math.floor(rate * 0.12));
+      const minFrames = Math.max(1, Math.floor(rate * minDur));
+      const thresh = bps === 1 ? 0.03 : 0.025;
+
+      const ranges = [];
+      let inSeg = false, start = 0, silCount = 0;
+
+      for (let f = 0; f < totalFrames; f += win) {
+        let peak = 0;
+        const endW = Math.min(totalFrames, f + win);
+        for (let k = f; k < endW; k++) {
+          const off = k * frameBytes;
+          let amp = 0;
+          if (bps === 1) {
+            amp = Math.abs(view.getUint8(off) - 128) / 128;
+          } else {
+            amp = Math.abs(view.getInt16(off, true)) / 32768;
+          }
+          if (amp > peak) peak = amp;
+        }
+        if (peak > thresh) {
+          if (!inSeg) { inSeg = true; start = Math.max(0, f - Math.floor(rate * 0.01)); }
+          silCount = 0;
+        } else if (inSeg) {
+          silCount += (endW - f);
+          if (silCount >= silFrames) {
+            const end = Math.max(start + minFrames, f - silCount + Math.floor(rate * 0.03));
+            if (end - start >= minFrames) {
+              ranges.push([start * frameBytes, Math.min(data.length, end * frameBytes)]);
+              if (ranges.length >= maxSlices) break;
+            }
+            inSeg = false;
+            silCount = 0;
+          }
+        }
+      }
+      if (inSeg && ranges.length < maxSlices && (totalFrames - start) >= minFrames) {
+        ranges.push([start * frameBytes, data.length]);
+      }
+      if (!ranges.length) ranges.push([0, data.length]);
+      return ranges.map(([a, b]) => data.subarray(a, b));
+    }
+
     document.getElementById("run").onclick = async () => {
       const list = [...document.getElementById("files").files];
-      if (!list.length) return alert("Pilih file dulu.");
+      if (!list.length) return alert("Pilih file .PCM dulu.");
+
       const rate = +document.getElementById("rate").value;
       const ch = +document.getElementById("ch").value;
-      const skip = +document.getElementById("skip").value || 0;
       const mode = document.getElementById("mode").value;
-      const sliceSec = +document.getElementById("sliceSec").value || 0;
-      const maxSlices = Math.max(1, +document.getElementById("maxSlices").value || 40);
+      const skip = Math.max(0, +document.getElementById("skip").value || 0);
+      const sliceMode = document.getElementById("sliceMode").value;
+      const sliceSec = Math.max(0.2, +document.getElementById("sliceSec").value || 3);
+      const minDur = Math.max(0.05, +document.getElementById("minDur").value || 0.25);
+      const maxSlices = Math.max(1, Math.min(500, +document.getElementById("maxSlices").value || 60));
 
       const out = document.getElementById("out");
+      const prog = document.getElementById("prog");
+      const status = document.getElementById("status");
       out.innerHTML = "";
-      document.getElementById("status").innerHTML = `<small>Memproses ${list.length} file...</small>`;
+      prog.style.width = "0%";
 
-      for (const f of list) {
+      for (let fi = 0; fi < list.length; fi++) {
+        const f = list[fi];
+        status.innerHTML = `<small>Memproses ${f.name} (${fi + 1}/${list.length})...</small>`;
         const bytes = new Uint8Array(await f.arrayBuffer());
         const offset = Math.min(skip, bytes.length);
         const { data, bps } = preparePcm(bytes.subarray(offset), mode);
 
-        const bytesPerSec = rate * ch * bps;
-        const step = sliceSec > 0 ? Math.max(bps * ch, Math.floor(sliceSec * bytesPerSec / (bps * ch)) * (bps * ch)) : data.length;
-
-        const chunks = [];
-        for (let pos = 0; pos < data.length && chunks.length < maxSlices; pos += step) {
-          chunks.push(data.subarray(pos, Math.min(pos + step, data.length)));
+        let chunks = [];
+        const frameBytes = ch * bps;
+        if (sliceMode === "none") {
+          chunks = [data];
+        } else if (sliceMode === "silence") {
+          chunks = sliceBySilence(data, rate, ch, bps, minDur, maxSlices);
+        } else {
+          const step = Math.max(frameBytes, Math.floor((sliceSec * rate * frameBytes) / frameBytes) * frameBytes);
+          for (let pos = 0; pos < data.length && chunks.length < maxSlices; pos += step) {
+            chunks.push(data.subarray(pos, Math.min(pos + step, data.length)));
+          }
         }
 
         const baseName = f.name.replace(/\.[^/.]+$/, "");
         const group = document.createElement("div");
         group.className = "group";
-        group.innerHTML = `<strong>${baseName}</strong> <small>(${chunks.length} potongan WAV)</small>`;
+        group.innerHTML = `<strong>${baseName}</strong> <small>(${chunks.length} WAV • ${rate} Hz • ${mode})</small>`;
 
         chunks.forEach((chunk, idx) => {
           const blob = toWavChunk(chunk, rate, ch, bps);
@@ -148,18 +231,20 @@
           play.textContent = "Play";
           play.onclick = async () => {
             if (ctx.state === "suspended") await ctx.resume();
-            if (activeSrc) { activeSrc.stop(); activeSrc = null; }
+            if (activeSrc) { try { activeSrc.stop(); } catch (_) {} activeSrc = null; }
             const audioBuf = await ctx.decodeAudioData(await blob.arrayBuffer());
             const src = ctx.createBufferSource();
             src.buffer = audioBuf;
             src.connect(ctx.destination);
             src.onended = () => { play.textContent = "Play"; activeSrc = null; };
             src.start();
-            activeSrc = src; play.textContent = "Stop";
+            activeSrc = src;
+            play.textContent = "Stop";
           };
 
           const a = document.createElement("a");
-          a.href = url; a.download = partName;
+          a.href = url;
+          a.download = partName;
           const dl = document.createElement("button");
           dl.textContent = "WAV";
           a.appendChild(dl);
@@ -170,9 +255,10 @@
         });
 
         out.appendChild(group);
+        prog.style.width = `${Math.round(((fi + 1) / list.length) * 100)}%`;
       }
 
-      document.getElementById("status").innerHTML = `<small>Selesai memproses ${list.length} file.</small>`;
+      status.innerHTML = `<small>Selesai memproses ${list.length} file. (Build: v2-16000-be)</small>`;
     };
   </script>
 </body>
